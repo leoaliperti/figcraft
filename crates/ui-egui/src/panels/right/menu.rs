@@ -86,6 +86,11 @@ impl Menu {
         Self(self.0.close_behavior(behavior))
     }
 
+    /// Open or close it now (`None`: as the anchor's clicks leave it).
+    pub fn open_memory(self, open: Option<egui::SetOpenCommand>) -> Self {
+        Self(self.0.open_memory(open))
+    }
+
     /// Where the menu may go when its first placement doesn't fit, in order.
     pub fn align_alternatives(self, alternatives: &'static [egui::RectAlign]) -> Self {
         Self(self.0.align_alternatives(alternatives))

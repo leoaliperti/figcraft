@@ -115,11 +115,14 @@ pub fn start() {
                     {
                         crate::host::Bridge::set_author(&mut fig, &author);
                     }
-                    // `#present=`: open the file and present it; `#join=<link>`: join that session, as
+                    // `#present=`: open the file and present it; `#view&join=<link>`: join that session
+                    // as a device viewer, only its prototype; `#join=<link>`: join that session, as
                     // opening an invite link does on the desktop.
                     if let Some((file, start)) = present {
                         let (name, read) = fetch_prototype(&file);
                         figcraft_ui_egui::view_only::open(&mut fig, &name, read, start);
+                    } else if crate::query::view(&hash) && app_bridge.is_none() {
+                        figcraft_ui_egui::viewer::open(&mut fig, crate::query::join_link(&hash).map(decoded).as_deref());
                     } else if let Some(link) = crate::query::join_link(&hash) {
                         figcraft_ui_egui::live::open_invite(&mut fig, &decoded(link));
                     }

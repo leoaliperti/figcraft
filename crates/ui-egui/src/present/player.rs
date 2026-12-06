@@ -155,6 +155,8 @@ fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) 
             (BarAction::Present, tr_noop("Present"), Icon::Play),
             (BarAction::Restart, tr_noop("Restart"), Icon::Reset),
         ]
+    } else if chrome.device {
+        &[(BarAction::Restart, tr_noop("Restart"), Icon::Reset)]
     } else if chrome.view_only {
         // Nothing to close to, and nothing that changes the file.
         &[

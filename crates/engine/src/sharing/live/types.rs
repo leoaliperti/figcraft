@@ -152,6 +152,18 @@ pub struct SessionInfo {
 }
 
 impl SessionInfo {
+    /// The address a phone opens in a browser to watch this session (hosted here, with a view-only
+    /// way in) when the app serves the browser build on its port: the page, which joins the view
+    /// link once it has loaded (`#view&join=…`; the link goes last and keeps its own `&`s). Both
+    /// are in the fragment, which the browser never sends: the request for the page carries no
+    /// secret. `None`: it has no view way in, is served over TLS (the page is plain `http://`), or listens where a phone can't open it (this computer
+    /// only, or a wildcard address).
+    pub fn viewer(&self) -> Option<String> {
+        let view = self.view.as_ref().filter(|v| v.link.starts_with("figcraft://join?host="))?;
+        let host = self.address.parse::<std::net::SocketAddr>().ok().filter(|a| !a.ip().is_loopback() && !a.ip().is_unspecified())?;
+        Some(format!("http://{host}/#view&join={}", view.link))
+    }
+
     /// The invite link and WebSocket URL that let people into a session this app hosts with
     /// `access` (its own link and URL edit). `None`: no way in gives that.
     pub fn way_in(&self, access: Access) -> Option<(&str, &str)> {
@@ -526,6 +538,11 @@ pub trait LiveLink: Send {
     /// Whether the server address `server` (its key, if any, aside) is in the automation
     /// allowlist, for publishing a file to it. The same parsing as joins: never a string prefix.
     fn automation_server_allowed(&self, _server: &str, _allowed_servers: &[String]) -> bool {
+        false
+    }
+    /// Sessions hosted here serve the browser build to browsers on their port, so a phone on the
+    /// network can watch the file (`collab.viewOnDevice`; the address is [`SessionInfo::viewer`]).
+    fn serves_viewer(&self) -> bool {
         false
     }
     /// Start hosting session `session` for `opts.doc`.

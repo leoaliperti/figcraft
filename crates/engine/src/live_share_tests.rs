@@ -4,7 +4,7 @@
 //! `collab.join` with a code of either kind or a link (what typing tolerates, and what it says
 //! when it can't be a code).
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use figcraft_collab::code::{self, Local};
@@ -30,6 +30,10 @@ struct Script {
     left: Vec<u64>,
     events: Vec<Event>,
     session: u64,
+    /// Hosted sessions serve the browser viewer (a desktop build with it compiled in).
+    viewer: bool,
+    /// The browser's link: it only joins.
+    browser: bool,
 }
 
 struct Link(Arc<Mutex<Script>>);
@@ -45,6 +49,12 @@ fn mock_url(link: &str) -> String {
 }
 
 impl LiveLink for Link {
+    fn can_host(&self) -> bool {
+        !self.0.lock().unwrap().browser
+    }
+    fn serves_viewer(&self) -> bool {
+        self.0.lock().unwrap().viewer
+    }
     /// Host as the network link does: a code's short secret when shared with a code, and the
     /// view-only link when asked for one.
     fn host(&mut self, session: u64, opts: HostOptions) -> Result<SessionInfo, String> {
@@ -52,6 +62,12 @@ impl LiveLink for Link {
         s.session = session;
         // As the network link does: a short secret when the session is shared with a code.
         let link = if opts.short { HOST.link() } else { "figcraft://join?host=192.168.1.20:47900&file=f&token=AbCdEfGhIjKlMnOpQrStUv".to_string() };
+        // Where it listens, as the network link names it.
+        let address = match opts.bind {
+            Bind::Local => "127.0.0.1:47900".to_string(),
+            Bind::Addr(ip) => SocketAddr::new(ip, 47900).to_string(),
+            Bind::Lan => "192.168.1.20:47900".to_string(),
+        };
         let view = opts.view.then(|| WayIn { link: VIEW.link(), url: mock_url(&VIEW.link()) });
         s.hosted.push(opts);
         Ok(SessionInfo {
@@ -63,7 +79,7 @@ impl LiveLink for Link {
             pages: vec![],
             url: mock_url(&link),
             link,
-            address: "192.168.1.20:47900".into(),
+            address,
             network: true,
             access: Access::Edit,
             view,
@@ -518,4 +534,99 @@ fn a_file_past_the_review_limits_is_not_shared() {
         assert!(e.contains(&format!("{} corner radii (this build keeps at most {MAX_RADII})", MAX_RADII + 1)), "{cmd}: {e}");
         assert!(e.contains("design.configure"), "{cmd}: {e}");
     }
+}
+
+#[test]
+fn viewing_on_another_device_shares_on_the_local_network_with_a_viewer_address() {
+    let (mut s, script) = session();
+    // A build without the browser viewer says so, and nothing is shared.
+    let e = s.execute("collab.viewOnDevice", &json!({})).unwrap_err();
+    assert!(matches!(&e, EngineError::Disabled(_, why) if why.contains("browser viewer")), "{e}");
+    assert!(script.lock().unwrap().hosted.is_empty());
+    assert_eq!(ex(&mut s, "collab.peers", json!({}))["servesViewer"], false);
+
+    script.lock().unwrap().viewer = true;
+    assert_eq!(ex(&mut s, "collab.peers", json!({}))["servesViewer"], true);
+    let r = ex(&mut s, "collab.viewOnDevice", json!({}));
+    assert_eq!((&r["status"], &r["role"], &r["share"]["via"]), (&json!("live"), &json!("host"), &json!("local")));
+    let viewer = r["viewer"].as_str().unwrap();
+    // The page's address, with the view-only link (not the edit one) in the fragment.
+    assert!(viewer.starts_with("http://192.168.1.20:47900/#view&join=figcraft://join?host="), "{viewer}");
+    assert!(viewer.ends_with(&VIEW.link()), "{viewer}");
+    assert!(!viewer.contains(&HOST.link()), "the edit link stays out of it");
+    assert_eq!(r["code"].as_str().map(str::len), Some(code::grouped(&HOST.code()).len()), "others can still join with the code");
+    {
+        let sc = script.lock().unwrap();
+        let [h] = sc.hosted.as_slice() else { panic!("hosted {}", sc.hosted.len()) };
+        assert!(h.short && h.view && h.bind == Bind::Lan, "on the local network, where the phone is");
+    }
+    // Again: the same share, its address kept.
+    assert_eq!(ex(&mut s, "collab.viewOnDevice", json!({}))["viewer"], json!(viewer));
+    assert_eq!(script.lock().unwrap().hosted.len(), 1);
+    // A local share started from the popover has the address too.
+    ex(&mut s, "collab.stop", json!({}));
+    assert_eq!(ex(&mut s, "collab.peers", json!({}))["viewer"], Value::Null, "stopping takes the address away");
+    assert!(ex(&mut s, "collab.share", json!({"via": "local"}))["viewer"].is_string());
+    assert_eq!(ex(&mut s, "collab.viewOnDevice", json!({}))["viewer"], json!(viewer));
+    assert_eq!(script.lock().unwrap().hosted.len(), 2);
+    ex(&mut s, "collab.stop", json!({}));
+    // Where to listen passes on.
+    ex(&mut s, "collab.viewOnDevice", json!({"port": 5000}));
+    assert_eq!(script.lock().unwrap().hosted[2].port, Some(5000));
+    ex(&mut s, "collab.stop", json!({}));
+    assert!(matches!(s.execute("collab.viewOnDevice", &json!({"port": "x"})), Err(EngineError::BadParams { .. })));
+
+    // A file shared online can't be watched this way.
+    ex(&mut s, "pref.publishServer", json!({"url": "wss://share.example/"}));
+    ex(&mut s, "collab.share", json!({}));
+    assert!(err(&mut s, "collab.viewOnDevice", json!({})).contains("stop it first"));
+
+    // The browser build only joins.
+    script.lock().unwrap().browser = true;
+    assert!(matches!(s.execute("collab.viewOnDevice", &json!({})), Err(EngineError::Disabled(..))));
+}
+
+#[test]
+fn view_on_another_device_asks_first_until_told_not_to() {
+    let (mut s, _) = session();
+    assert!(s.prefs.confirm_view_on_device, "it asks by default");
+    assert_eq!(ex(&mut s, "pref.confirmViewOnDevice", json!({"on": false})), json!({"on": false}));
+    assert!(!s.prefs.confirm_view_on_device);
+    assert_eq!(ex(&mut s, "pref.confirmViewOnDevice", json!({})), json!({"on": true}), "no `on`: toggles");
+    // Kept with the preferences; older preferences without it ask.
+    s.prefs.confirm_view_on_device = false;
+    let back: crate::Prefs = serde_json::from_value(serde_json::to_value(&s.prefs).unwrap()).unwrap();
+    assert!(!back.confirm_view_on_device);
+    let old: crate::Prefs = serde_json::from_value(json!({"theme": "dark"})).unwrap();
+    assert!(old.confirm_view_on_device);
+}
+
+#[test]
+fn view_on_another_device_needs_an_address_a_phone_can_open() {
+    let (mut s, script) = session();
+    script.lock().unwrap().viewer = true;
+    for unreachable in ["0.0.0.0", " :: ", "local", "127.0.0.1", "::1"] {
+        let e = err(&mut s, "collab.viewOnDevice", json!({"bind": unreachable}));
+        assert!(e.contains("an address on the network"), "{unreachable}: {e}");
+    }
+    assert!(script.lock().unwrap().hosted.is_empty(), "nothing is shared");
+    // A real address is fine.
+    ex(&mut s, "collab.viewOnDevice", json!({"bind": "192.168.1.20"}));
+    assert_eq!(script.lock().unwrap().hosted.len(), 1);
+}
+
+#[test]
+fn a_session_on_this_computer_only_has_no_address_for_a_phone() {
+    let (mut s, script) = session();
+    script.lock().unwrap().viewer = true;
+    // Shared with this computer only: no viewer, and View on another device says why.
+    ex(&mut s, "collab.share", json!({"via": "local", "bind": "local"}));
+    assert_eq!(ex(&mut s, "collab.peers", json!({}))["viewer"], Value::Null);
+    assert!(err(&mut s, "collab.viewOnDevice", json!({})).contains("on this computer only"));
+    ex(&mut s, "collab.stop", json!({}));
+    // Hosted without a view-only way in (`collab.host`): nothing for a phone to open.
+    ex(&mut s, "collab.host", json!({"bind": "lan"}));
+    assert_eq!(ex(&mut s, "collab.peers", json!({}))["viewer"], Value::Null);
+    assert!(err(&mut s, "collab.viewOnDevice", json!({})).contains("stop it first"));
+    assert!(s.live().status.active(), "the session itself is kept");
 }

@@ -277,6 +277,9 @@ pub struct Presenter {
     pub scroll: HashMap<NodeId, (f64, f64)>,
     /// Milliseconds the last smart-animate frame took to build and render.
     pub render_ms: f64,
+    /// The most pixels per point frames are drawn at (`None`: the screen's). The device viewer caps
+    /// it ([`crate::viewer`]).
+    pub max_px: Option<f64>,
     start: NodeId,
     original: Option<Document>,
     /// The player's document as designed, with what the prototype changed (variables set,
@@ -381,6 +384,7 @@ impl Presenter {
             closing: Vec::new(),
             scroll: HashMap::new(),
             render_ms: 0.0,
+            max_px: None,
             start,
             original: None,
             design: None,

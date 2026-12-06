@@ -61,6 +61,18 @@ then on the team list for everyone at once and every edit is kept there, with no
 A file opened from the server is never published again as a copy. If the server refuses (it has no
 `team_publish`), the file stays in the page unsaved and the notifications say why. Host mode and
 `#present=` pages ignore it.
+## Served by the desktop app (View on another device)
+
+The desktop app can carry this site itself: build it first (`trunk build --release` in
+`apps/figcraft-web`, which writes `dist/web`), then the app with `FIGCRAFT_WEB_DIST=dist/web`
+(a path from the repository's root, or absolute); `apps/figcraft/build.rs` gzips the files into the
+binary (about 7 MiB). Build the site with craft-fonts (`CRAFT_FONTS_DIR`, as releases do): a page
+has no system fonts, so without them a phone shows the design's shapes but none of its text. A
+session it shares on the local network then serves the page on its own
+port, and Share ▸ View on another device shows `http://<ip>:<port>/#view&join=…` as a QR code
+for a phone: `#join=` joins the session as on any page, and `view` before it makes the page a
+device viewer that only plays the joined file's prototype. Both are in the fragment, so the
+request for the page carries no secret. Builds without it simply don't offer View on another device.
 
 ## Sizes
 

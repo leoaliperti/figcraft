@@ -1,4 +1,4 @@
-use super::layout::{Chrome, FULL, Place};
+use super::layout::{Chrome, DEVICE_MAX_PX, FULL, Place};
 use super::player::player;
 use super::scroll::page_settings;
 use super::{
@@ -43,8 +43,11 @@ pub struct PresentTab {
 pub fn show(app: &mut FigApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|i| i.time);
-    let view_only = app.ui.view_only.is_some();
+    // The device viewer is a window that only presents too, with a bar of its own ([`crate::viewer`]).
+    let device = app.ui.viewer.is_some();
+    let view_only = app.ui.view_only.is_some() || device;
     let Some(mut pres) = app.ui.present.take() else { return };
+    pres.max_px = device.then_some(DEVICE_MAX_PX);
     // Escape with a menu open (Options, the flows, the devices) closes the menu, not the
     // presentation.
     let menu_open = egui::Popup::is_any_open(&ctx);
@@ -83,9 +86,11 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
             .show(ui, |ui| inspect_panel(app, ui, &pres));
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-        action = player(&mut pres, ui, ui.max_rect(), now, Chrome { keys: !typing, view_only, ..FULL }).or(action);
+        action = player(&mut pres, ui, ui.max_rect(), now, Chrome { keys: !typing, view_only, device, ..FULL }).or(action);
     });
-    let picked_device = if pres.view.hide_ui { None } else { navigation_bar(&mut pres, &ctx, now, !view_only) };
+    // The device viewer has no navigation bar: on a phone it would cover the prototype's own
+    // controls at the bottom of the screen, with no key to hide it.
+    let picked_device = if pres.view.hide_ui || device { None } else { navigation_bar(&mut pres, &ctx, now, !view_only) };
     // Keys the prototype left alone: C shows the comments, F fills the screen.
     if !typing {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::C)) {
@@ -486,6 +491,7 @@ pub fn show_pane(app: &mut FigApp, ctx: &egui::Context) {
         round: if windowed { 0 } else { style.visuals.window_corner_radius.nw },
         keys: windowed || !typing,
         view_only: false,
+        device: false,
         pop: can_pop.then_some(windowed),
     };
     poll_pads(app, &mut pane.player, ctx);

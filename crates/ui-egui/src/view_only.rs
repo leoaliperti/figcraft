@@ -50,6 +50,10 @@ pub fn open(app: &mut FigApp, name: &str, read: ReadFuture, start: Option<String
 
 /// The view-only window's frame: the presenter once the file is open, else why there is none.
 pub fn show(app: &mut FigApp, ui: &mut Ui) {
+    // A phone's browser watching a shared file is a window that only presents too.
+    if app.ui.viewer.is_some() {
+        return crate::viewer::show(app, ui);
+    }
     begin(app);
     if app.ui.present.is_some() {
         crate::present::show(app, ui);

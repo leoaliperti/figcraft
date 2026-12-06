@@ -46,6 +46,7 @@ mod recovery;
 mod services;
 mod startup;
 mod user_name;
+mod web_viewer;
 mod window_frame;
 #[cfg(target_os = "linux")]
 mod xwayland_pen;
@@ -437,7 +438,14 @@ fn main() -> eframe::Result {
     });
     let mut session = Session::empty();
     // Live sessions: the network threads wake the window when something arrives.
-    session.live.install(Box::new(figcraft_collab_net::NetLink::new(Arc::new(wake(&ctx_slot)))));
+    let link = figcraft_collab_net::NetLink::new(Arc::new(wake(&ctx_slot)));
+    // With the browser build compiled in, hosted sessions serve it to phones (View on another
+    // device).
+    let link = match web_viewer::site() {
+        Some(site) => link.with_site(site),
+        None => link,
+    };
+    session.live.install(Box::new(link));
     // The preferences first: a file named on the command line opens where it was left and goes to
     // the top of the recent files, and they hold the online files a recovered document may be one of.
     let recovery = recovery::Shared::default();

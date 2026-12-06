@@ -203,9 +203,16 @@ pub(super) struct Chrome {
     /// The window only presents ([`crate::view_only`]): there is no editor to close to, and
     /// nothing the player offers changes the file (no device or responsive choice, no comments).
     pub(super) view_only: bool,
+    /// The device viewer's (a phone's browser watching a shared file, [`crate::viewer`]): the bar
+    /// only restarts, and there is no navigation bar under the prototype.
+    pub(super) device: bool,
     /// The pane's pop-out button: `None` where the preview can't have a window of its own, else
     /// whether it is in one now.
     pub(super) pop: Option<bool>,
 }
 
-pub(super) const FULL: Chrome = Chrome { pane: false, bar_h: 40.0, pad: 32.0, round: 0, keys: true, view_only: false, pop: None };
+pub(super) const FULL: Chrome = Chrome { pane: false, bar_h: 40.0, pad: 32.0, round: 0, keys: true, view_only: false, device: false, pop: None };
+
+/// The most pixels per point the device viewer draws frames at: a phone's browser draws on one
+/// thread, and a 3x screen has 2.25 times the pixels of a 2x one for little that shows.
+pub(super) const DEVICE_MAX_PX: f64 = 2.0;

@@ -6,6 +6,7 @@ use super::{
     NetLimits, Ordering, Read, Readers, Receiver, RecvTimeoutError, Request, Response, Role, Sender, ServerMsg, SocketAddr, TcpListener, TcpStream,
     WebSocket, Write, config, io, message, shutdown, sync_channel,
 };
+use crate::site::Site;
 
 /// How long a closing connection waits for the peer to hang up.
 const LINGER: Duration = Duration::from_secs(2);
@@ -92,6 +93,8 @@ pub(super) struct Shared {
     pub(super) readers: Readers,
     /// The TLS every connection must speak (an app hosting on the network), if any.
     pub(super) tls: Option<Arc<rustls::ServerConfig>>,
+    /// The page browsers get on this port (an app session with the browser build compiled in).
+    pub(super) site: Option<Arc<Site>>,
 }
 
 pub(super) fn accept(listener: &TcpListener, hub: &Sender<HubIn>, stop: &AtomicBool, open: &Arc<AtomicUsize>, limits: NetLimits, shared: Shared) {
@@ -222,9 +225,32 @@ fn serve(mut stream: TcpStream, conn: u64, hub: &Sender<HubIn>, limits: NetLimit
                 return;
             }
         },
-        None if health_check(&mut stream, Instant::now() + limits.hello_timeout) => return,
-        None => None,
+        None if health_check(&mut stream, hello_deadline) => return,
+        None => {
+            if let Some(site) = shared.site.as_deref()
+                && let Some((req, len)) = crate::site::peek(&mut stream, hello_deadline)
+            {
+                // A download counts as a connection of its address, at most a few at once, and leaves
+                // the connections kept for sessions to them, like any request that isn't a session.
+                let reserved = open.0.load(Ordering::Relaxed) > limits.max_connections.saturating_sub(limits.reserve_for_sessions);
+                let cap = match limits.max_per_address {
+                    0 => crate::site::MAX_PAGES_PER_ADDRESS,
+                    n => n.min(crate::site::MAX_PAGES_PER_ADDRESS),
+                };
+                let counted = stream
+                    .peer_addr()
+                    .ok()
+                    .filter(|_| !reserved)
+                    .and_then(|a| shared.per_address.enter_all(ip_key(a.ip().to_canonical()), cap, limits.max_connections));
+                crate::site::answer(&mut stream, &req, len, site, counted.is_some());
+                return;
+            }
+            None
+        }
     };
+    // TODO(maintainers): the page is served on plain connections only. A session on a network
+    // address with its own certificate (`tls`) speaks TLS from the first byte, so a phone would
+    // need https to a self-signed certificate; local shares use join codes and stay plain.
     let Ok(peer) = stream.peer_addr().map(|a| a.ip().to_canonical()) else { return };
     let proxied = limits.trusted_proxy.is_some_and(|p| p.contains(peer));
     let Ok((mut rd, wr, sock)) = Duplex::split(stream, tls) else { return };

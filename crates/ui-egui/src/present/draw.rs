@@ -5,6 +5,7 @@ use super::{ACCENT, Color32, CornerRadius, FLASH_SECS, NodeId, OverlayState, Pre
 
 pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, now: f64) {
     let ppp = f64::from(ctx.pixels_per_point());
+    let ppp = p.max_px.map_or(ppp, |m| ppp.min(m));
     let px = l.scale * ppp;
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     let to_tex = p.texture(ctx, &l.disp, p.current, px, now);

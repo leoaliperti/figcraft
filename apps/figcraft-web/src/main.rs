@@ -45,6 +45,8 @@
 //! presents that file: it is fetched, opened and played full-window from that frame, with no editor
 //! (`figcraft_ui_egui::view_only`); a static folder of the web build and `.figcraft` files shares
 //! prototypes as links. Not in host mode, where the host sends the files.
+//! `#view&join=<link>` makes the page a device viewer that only plays the joined file's prototype
+//! (the address Share ▸ View on another device gives, served by the desktop app that hosts it).
 
 #[cfg(target_arch = "wasm32")]
 mod api;

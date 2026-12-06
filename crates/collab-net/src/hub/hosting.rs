@@ -8,6 +8,7 @@ use super::{
     Arc, AtomicBool, AtomicUsize, ClientMsg, Duration, HashMap, Hub, Inbox, Instant, JoinHandle, MAX_NAME, NetLimits, Ordering, Presence, Readers,
     Room, Sender, Server, SocketAddr, TcpListener, channel, io,
 };
+use crate::site::Site;
 
 /// The person hosting an app session: in the file's session without a socket.
 pub(crate) struct Local {
@@ -45,17 +46,19 @@ pub struct Hosting {
 impl Hosting {
     /// Serve `backend`'s files on `listener`.
     pub fn serve<B: Backend>(listener: TcpListener, backend: B, limits: NetLimits) -> io::Result<Hosting> {
-        Self::start(listener, backend, limits, None, None)
+        Self::start(listener, backend, limits, None, None, None)
     }
 
     /// Serve on `listener`, with the hosting person in it (`local`), over TLS with `tls` when
-    /// given (every connection must speak it).
+    /// given (every connection must speak it), and the page browsers get on the same port
+    /// (`site`, plain connections only).
     pub(crate) fn start<B: Backend>(
         listener: TcpListener,
         backend: B,
         limits: NetLimits,
         local: Option<Local>,
         tls: Option<Arc<ServerConfig>>,
+        site: Option<Arc<Site>>,
     ) -> io::Result<Hosting> {
         let addr = listener.local_addr()?;
         listener.set_nonblocking(true)?;
@@ -87,6 +90,7 @@ impl Hosting {
             reading: Arc::default(),
             readers: Readers::default(),
             tls,
+            site,
         };
         let shared_tls = shared.tls.is_some();
         let queued = shared.queued.clone();

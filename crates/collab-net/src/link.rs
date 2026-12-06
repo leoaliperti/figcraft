@@ -20,6 +20,7 @@ use crate::manage;
 use crate::net::NetLimits;
 use crate::requests;
 use crate::sessions::Sessions;
+use crate::site::Site;
 use crate::token;
 
 /// The port a hosted session tries first.
@@ -53,13 +54,24 @@ pub struct NetLink {
     libraries: Inbox,
     /// Background library requests are out.
     fetching: Arc<AtomicBool>,
+    /// The page sessions this app hosts serve to browsers (the browser build compiled in), for
+    /// watching from a phone.
+    site: Option<Arc<Site>>,
 }
 
 impl NetLink {
     /// `wake` is called (from network threads) whenever something arrives for the UI.
     pub fn new(wake: Waker) -> Self {
         let libraries = Inbox::new(wake.clone());
-        Self { limits: NetLimits::default(), sessions: Sessions::new(wake), guest: |c| c, libraries, fetching: Arc::default() }
+        Self { limits: NetLimits::default(), sessions: Sessions::new(wake), guest: |c| c, libraries, fetching: Arc::default(), site: None }
+    }
+
+    /// Sessions this app hosts also serve `site` (the browser build) to browsers on their port: a
+    /// phone on the network opens the address of the session's view-only way in
+    /// ([`crate::site::viewer_url`]) and watches the file.
+    pub fn with_site(mut self, site: Site) -> Self {
+        self.site = Some(Arc::new(site)).filter(|s| s.has_page());
+        self
     }
 
     /// With other transport limits.
@@ -156,6 +168,10 @@ fn allowed(server: &Endpoint, allowed_servers: &[String]) -> bool {
 }
 
 impl LiveLink for NetLink {
+    fn serves_viewer(&self) -> bool {
+        self.site.is_some()
+    }
+
     fn automation_join_allowed(&self, link: &str, allowed_servers: &[String]) -> bool {
         Invite::parse_join(link).is_ok_and(|(invite, _)| allowed(&invite.server, allowed_servers))
     }
@@ -188,6 +204,7 @@ impl LiveLink for NetLink {
             file: file.clone(),
             token: token.clone(),
             view_token: view_token.clone(),
+            site: self.site.clone(),
             doc,
             name: o.name,
             limits: self.limits,

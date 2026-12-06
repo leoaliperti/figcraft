@@ -1104,19 +1104,6 @@ on; `key` resolves keys the way the canvas does. Commands behind keys:
 - `pref.autoSave {on?}`: files that have a path save themselves a few seconds after they change
   (off by default; the desktop app's timer does it, so scripts still call `file.save`).
 - `pref.startOnHome {on?}`: the desktop app starts on the Home screen instead of reopening the
-  windows and tabs open when it last quit (off by default; with nothing to reopen it starts on the
-  Home screen too; files named on the command line still open, and with nothing open `--control`
-  starts in a new file, so control callers have a document). The Home screen then offers Restore
-  last session.
-- `session.restore {session?}`: opens the windows and tabs the desktop app was left with again. Without
-  `session` it restores the last run's session when this run started without it (else the one kept
-  with the preferences); with one, `{windows: [{tabs: [{path, branch?} | {server, file}, page?,
-  view?: [cx, cy, zoom]], front?, rect?, maximized?, fullscreen?}]}`, those tabs open in that order
-  with their page and view. Returns `{windows, opened, joining (your online files on their way from
-  their servers), missing (names of files that are gone)}`; a file open already is used as it is.
-  Headless there are no windows and no preferences file, so pass `session`: every window's tabs open
-  in the one session, and the first window's front tab is the active document. Attached,
-  `inspect_ui` reports the kept session as `session.saved`.
 - `pref.language {language: system|en|bs|cs|ru|es|es-419|fr|de|pt-BR|ja|ka|ko|sv|vi|zh-Hans|zh-Hant|…}`: the app's interface language, applied live ("system":
   the OS or browser language; a language without a catalog shows English). Command ids, labels and
   every result stay English.
@@ -1933,6 +1920,13 @@ and `collab.peers` are about the **active document's** session (`doc.switch {ind
 one that is), and `sessions` in `collab.peers` lists them all. Closing a document ends its session
 only: a host stops hosting it, a guest leaves it.
 
+- `collab.viewOnDevice {port?, bind?}` shares the active document on the local network as
+  `collab.share {via: "local"}` does (a local share that has one already is kept) and gives
+  `viewer` in `collab.peers`: the `http://` address a phone or another computer on the network
+  opens in a browser to watch the prototype live, view only. `bind` must be an address a phone can
+  open (`"lan"`, the default, or this computer's address on the network: not `"local"`, a loopback
+  or a wildcard one), and a share on this computer only or on a wildcard address has no `viewer`
+  (stop it first). Needs a desktop build with the browser viewer compiled in (`servesViewer`).
 - `collab.share {via?, access?, server?, name?, port?, bind?}` shares the active document with a
   **join code**, the short way to do what `collab.publish` and `collab.host` do. `via: "online"`
   (the default) publishes it to the server in Preferences (`pref.publishServer {url?}`: the
@@ -2822,3 +2816,20 @@ The end-to-end tests in `crates/mcp/tests/it/agent_tasks.rs` are worked examples
 (auto layout, a card built in one batch with step references, components and overrides, gradients
 and shadows, paint styles, Light/Dark variables, align/distribute/group, boolean subtract + flatten,
 export, undo/redo, drawing with tools).
+
+  windows and tabs open when it last quit (off by default; with nothing to reopen it starts on the
+  Home screen too; files named on the command line still open, and with nothing open `--control`
+  starts in a new file, so control callers have a document). The Home screen then offers Restore
+  last session.
+- `session.restore {session?}`: opens the windows and tabs the desktop app was left with again. Without
+  `session` it restores the last run's session when this run started without it (else the one kept
+  with the preferences); with one, `{windows: [{tabs: [{path, branch?} | {server, file}, page?,
+  view?: [cx, cy, zoom]], front?, rect?, maximized?, fullscreen?}]}`, those tabs open in that order
+  with their page and view. Returns `{windows, opened, joining (your online files on their way from
+  their servers), missing (names of files that are gone)}`; a file open already is used as it is.
+  Headless there are no windows and no preferences file, so pass `session`: every window's tabs open
+  in the one session, and the first window's front tab is the active document. Attached,
+  `inspect_ui` reports the kept session as `session.saved`.
+- `pref.confirmViewOnDevice {on?}`: Share ▸ View on another device asks first, as it shares the
+  file unencrypted with the whole local network (on by default; the Share popover's "Don't show
+  again" turns it off; `collab.viewOnDevice` itself never asks).

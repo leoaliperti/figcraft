@@ -213,6 +213,12 @@ impl FigApp {
         }
     }
 
+    /// The window only presents: one file with no editor ([`crate::view_only`]), or a phone's
+    /// browser watching a shared file ([`crate::viewer`]).
+    fn only_presents(&self) -> bool {
+        self.ui.view_only.is_some() || self.ui.viewer.is_some()
+    }
+
     /// One frame of the window drawing now.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
@@ -267,8 +273,8 @@ impl FigApp {
         self.sync_dev_mode();
         self.end_pen_outside_design();
         tabs::relink_presents(self);
-        // A window that only presents has no tabs to go to (crate::view_only).
-        let view_only = self.ui.view_only.is_some();
+        // A window that only presents has no tabs to go to (crate::view_only, crate::viewer).
+        let view_only = self.only_presents();
         if !view_only {
             tabs::tab_bar(self, ui);
         }

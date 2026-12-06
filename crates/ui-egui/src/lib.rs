@@ -40,6 +40,7 @@ mod packed;
 pub mod pending_open;
 pub mod popover;
 pub mod present;
+pub mod qr;
 pub mod restore;
 pub mod shortcuts;
 pub mod tabs;
@@ -47,6 +48,7 @@ pub mod theme;
 pub mod toolbar;
 pub mod ui_scale;
 pub mod view_only;
+pub mod viewer;
 pub mod widgets;
 pub mod windows;
 
@@ -676,6 +678,9 @@ pub struct UiState {
     pub preview: Option<present::Pane>,
     /// The window only presents one file, with no editor ([`view_only`]).
     pub view_only: Option<view_only::ViewOnly>,
+    /// The window is only a device viewer: a phone's browser watching a shared file's prototype
+    /// (the browser build opened with `#view&join=…`; [`viewer`]).
+    pub viewer: Option<viewer::Viewer>,
     pub picker: Option<colorpicker::PickerTarget>,
     /// The picker target and document/page it belongs to, for safe retargeting across tabs.
     pub(crate) picker_context: Option<(colorpicker::PickerTarget, u64, NodeId, bool)>,
@@ -916,6 +921,7 @@ impl Default for UiState {
             present_view: present::PresentView::default(),
             preview: None,
             view_only: None,
+            viewer: None,
             picker: None,
             picker_context: None,
             crop: None,

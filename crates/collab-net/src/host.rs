@@ -1,11 +1,13 @@
 //! The session host the app embeds: the shared [hub](crate::hub) serving one file, the one the
-//! app shares, with the session's edit token and, for a share that has one, its view token. The
+//! app shares, with the session's edit token and, for a share that has one, its view token (and,
+//! when the app serves the browser build, [`crate::site`], the page a phone opens to watch). The
 //! person hosting is in it without a socket: their presence goes in with [`Host::presence`], their
 //! edits with [`Host::send`], what others do comes out through their [`Inbox`]. When the host
 //! stops, the session ends for everyone.
 
 use std::io;
 use std::net::{SocketAddr, TcpListener};
+use std::sync::Arc;
 
 use figcraft_collab::message::{Access, ClientMsg, Hello, PROTOCOL, Peer, Presence, ServerMsg};
 use figcraft_collab::{Outgoing, Server, same_secret};
@@ -18,6 +20,7 @@ use crate::inbox::Inbox;
 use crate::invite::Endpoint;
 pub use crate::join::ENDED;
 use crate::net::NetLimits;
+use crate::site::Site;
 
 /// What a hosted session needs.
 pub struct HostConfig {
@@ -31,6 +34,10 @@ pub struct HostConfig {
     /// A second secret that lets its holders look and not edit (`None`: everyone who gets in
     /// edits). It must differ from `token`.
     pub view_token: Option<String>,
+    /// The page browsers get on the same port (the browser build): people open it to watch the file
+    /// with the view invite (see [`crate::site::viewer_url`]). `None`: the port only speaks the
+    /// session. Served only while `tls` is off (see `hub::conn`).
+    pub site: Option<Arc<Site>>,
     /// The shared document (the session's authoritative copy starts from it).
     pub doc: Document,
     /// The host's own name (empty: "Host").
@@ -141,7 +148,9 @@ impl Host {
         let me = server.peers().find(|p| p.client_id == me).cloned().ok_or_else(|| io::Error::other("the host didn't join its own session"))?;
         let backend = OneFile { file: cfg.file.clone(), token: cfg.token, view: cfg.view_token };
         let local = Local { file: cfg.file, server, id: me.client_id, inbox };
-        let hosting = Hosting::start(listener, backend, cfg.limits, Some(local), tls)?;
+        // The page is of no use without a view invite to open.
+        let site = cfg.site.filter(|s| s.has_page());
+        let hosting = Hosting::start(listener, backend, cfg.limits, Some(local), tls, site)?;
         Ok(Host { hosting, me, cert_sha256 })
     }
 
